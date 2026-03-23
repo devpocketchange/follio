@@ -1,0 +1,1217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Finance</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.plaid.com/link/v2/stable/link-initialize.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --bg2: #111118;
+    --bg3: #1a1a24;
+    --border: rgba(255,255,255,0.07);
+    --text: #f0f0f5;
+    --muted: #6b6b80;
+    --accent: #7c6af7;
+    --accent2: #5de4c0;
+    --income: #4ade80;
+    --expense: #fb7185;
+    --radius: 16px;
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html { height: 100%; background: var(--bg); }
+
+  body {
+    font-family: 'Syne', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100%;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* ── Top Nav ─────────────────────────────────── */
+  .top-bar {
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    background: rgba(10,10,15,0.85);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    padding: 16px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .top-bar h1 { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.01em; }
+  .top-bar h1 span { color: var(--accent); }
+
+  .month-nav { display: flex; align-items: center; gap: 8px; }
+  .month-nav button {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    color: var(--text);
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    font-size: 1rem;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s;
+  }
+  .month-nav button:hover { background: var(--accent); }
+  .month-label { font-family: 'DM Mono', monospace; font-size: 0.8rem; color: var(--muted); min-width: 80px; text-align: center; }
+
+  /* ── Tabs ────────────────────────────────────── */
+  .tabs {
+    display: flex;
+    gap: 4px;
+    padding: 12px 20px;
+    background: var(--bg);
+    border-bottom: 1px solid var(--border);
+  }
+  .tab {
+    flex: 1;
+    padding: 8px 12px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    font-family: 'Syne', sans-serif;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    text-align: center;
+  }
+  .tab.active {
+    background: var(--bg3);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  /* ── Pages ───────────────────────────────────── */
+  .page { display: none; padding: 16px 20px; padding-bottom: calc(80px + var(--safe-bottom)); }
+  .page.active { display: block; }
+
+  /* ── Summary Cards ───────────────────────────── */
+  .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
+  .summary-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  .summary-card::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    opacity: 0.04;
+    border-radius: var(--radius);
+  }
+  .summary-card.income::before { background: var(--income); }
+  .summary-card.expense::before { background: var(--expense); }
+  .summary-card.net::before { background: var(--accent); }
+
+  .summary-card .label {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+  .summary-card .amount {
+    font-family: 'DM Mono', monospace;
+    font-size: 1.4rem;
+    font-weight: 500;
+    line-height: 1;
+  }
+  .summary-card.income .amount { color: var(--income); }
+  .summary-card.expense .amount { color: var(--expense); }
+  .summary-card.net .amount { color: var(--accent); }
+  .summary-card.net { grid-column: span 2; }
+  .summary-card.net .amount { font-size: 1.8rem; }
+
+  /* ── Section Header ──────────────────────────── */
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    margin-top: 20px;
+  }
+  .section-header h2 { font-size: 0.75rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+
+  /* ── Transaction List ────────────────────────── */
+  .tx-list { display: flex; flex-direction: column; gap: 8px; }
+  .tx-item {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    transition: border-color 0.15s;
+    position: relative;
+    overflow: hidden;
+  }
+  .tx-item:hover { border-color: rgba(124,106,247,0.4); }
+  .tx-item .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .tx-item .tx-info { flex: 1; min-width: 0; }
+  .tx-item .tx-desc {
+    font-size: 0.9rem;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tx-item .tx-meta {
+    font-size: 0.72rem;
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    margin-top: 2px;
+    display: flex; gap: 8px; align-items: center;
+  }
+  .recurring-badge {
+    font-size: 0.65rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(124,106,247,0.15);
+    color: var(--accent);
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+  }
+  .tx-amount {
+    font-family: 'DM Mono', monospace;
+    font-size: 0.95rem;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+  .tx-amount.income { color: var(--income); }
+  .tx-amount.expense { color: var(--expense); }
+
+  /* ── Recurring Section ───────────────────────── */
+  .recurring-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .recurring-card .rc-info { flex: 1; min-width: 0; }
+  .recurring-card .rc-name { font-size: 0.9rem; font-weight: 600; }
+  .recurring-card .rc-freq { font-size: 0.72rem; color: var(--muted); font-family: 'DM Mono', monospace; margin-top: 2px; }
+
+  /* ── FAB ─────────────────────────────────────── */
+  .fab {
+    position: fixed;
+    bottom: calc(20px + var(--safe-bottom));
+    right: 20px;
+    width: 58px; height: 58px;
+    border-radius: 18px;
+    background: linear-gradient(135deg, var(--accent), #a78bfa);
+    border: none;
+    color: white;
+    font-size: 1.6rem;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 8px 30px rgba(124,106,247,0.4);
+    z-index: 200;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .fab:hover { transform: scale(1.05); box-shadow: 0 12px 40px rgba(124,106,247,0.5); }
+  .fab:active { transform: scale(0.96); }
+
+  /* ── Modal ───────────────────────────────────── */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    z-index: 300;
+    display: flex;
+    align-items: flex-end;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+
+  .modal {
+    width: 100%;
+    background: var(--bg2);
+    border-top: 1px solid var(--border);
+    border-radius: 24px 24px 0 0;
+    padding: 8px 20px calc(30px + var(--safe-bottom));
+    transform: translateY(100%);
+    transition: transform 0.3s cubic-bezier(0.32, 0.72, 0, 1);
+    max-height: 92vh;
+    overflow-y: auto;
+  }
+  .modal-overlay.open .modal { transform: translateY(0); }
+
+  .modal-handle {
+    width: 36px; height: 4px;
+    background: var(--border);
+    border-radius: 2px;
+    margin: 10px auto 20px;
+  }
+  .modal h2 { font-size: 1.1rem; font-weight: 700; margin-bottom: 20px; }
+
+  /* ── Form ────────────────────────────────────── */
+  .form-group { margin-bottom: 14px; }
+  .form-group label {
+    display: block;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 6px;
+  }
+
+  .type-toggle { display: flex; gap: 8px; }
+  .type-btn {
+    flex: 1;
+    padding: 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--bg3);
+    color: var(--muted);
+    font-family: 'Syne', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .type-btn.active.income { background: rgba(74,222,128,0.15); border-color: var(--income); color: var(--income); }
+  .type-btn.active.expense { background: rgba(251,113,133,0.15); border-color: var(--expense); color: var(--expense); }
+
+  input, select, textarea {
+    width: 100%;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    font-size: 0.9rem;
+    outline: none;
+    transition: border-color 0.15s;
+    -webkit-appearance: none;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+  input::placeholder { color: var(--muted); }
+
+  .amount-input-wrap { position: relative; }
+  .amount-input-wrap input { padding-left: 28px; font-family: 'DM Mono', monospace; font-size: 1.1rem; }
+  .amount-input-wrap::before {
+    content: '$';
+    position: absolute;
+    left: 12px; top: 50%;
+    transform: translateY(-50%);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    z-index: 1;
+  }
+
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; padding: 4px 0; }
+  .toggle-row span { font-size: 0.9rem; font-weight: 600; }
+  .toggle {
+    width: 44px; height: 26px;
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    cursor: pointer;
+    position: relative;
+    transition: background 0.2s;
+  }
+  .toggle.on { background: var(--accent); border-color: var(--accent); }
+  .toggle::after {
+    content: '';
+    position: absolute;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    background: white;
+    top: 2px; left: 2px;
+    transition: left 0.2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+  }
+  .toggle.on::after { left: 20px; }
+
+  .btn-primary {
+    width: 100%;
+    padding: 14px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent), #a78bfa);
+    border: none;
+    color: white;
+    font-family: 'Syne', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 8px;
+    transition: opacity 0.15s, transform 0.1s;
+  }
+  .btn-primary:active { transform: scale(0.99); opacity: 0.9; }
+
+  .btn-danger {
+    width: 100%;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(251,113,133,0.1);
+    border: 1px solid rgba(251,113,133,0.3);
+    color: var(--expense);
+    font-family: 'Syne', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 8px;
+    transition: background 0.15s;
+  }
+  .btn-danger:hover { background: rgba(251,113,133,0.2); }
+
+  /* ── Category bars ───────────────────────────── */
+  .cat-row { margin-bottom: 10px; }
+  .cat-row .cat-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 5px;
+  }
+  .cat-row .cat-name { font-size: 0.85rem; font-weight: 600; }
+  .cat-row .cat-amt { font-family: 'DM Mono', monospace; font-size: 0.8rem; color: var(--muted); }
+  .cat-row .bar-bg { height: 4px; background: var(--bg3); border-radius: 2px; overflow: hidden; }
+  .cat-row .bar-fill { height: 100%; border-radius: 2px; transition: width 0.6s ease; }
+
+  /* ── Empty state ─────────────────────────────── */
+  .empty {
+    text-align: center;
+    padding: 48px 20px;
+    color: var(--muted);
+  }
+  .empty .empty-icon { font-size: 2.5rem; margin-bottom: 12px; }
+  .empty p { font-size: 0.85rem; line-height: 1.5; }
+
+  /* ── Trend chart ─────────────────────────────── */
+  .chart-container {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 16px;
+    overflow: hidden;
+  }
+  .chart-container h3 { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 14px; }
+  canvas { width: 100% !important; }
+
+  select option { background: var(--bg2); }
+
+  .recurrence-opts { display: none; }
+  .recurrence-opts.show { display: block; }
+
+  /* edit modal delete btn spacing */
+  .modal-actions { display: flex; flex-direction: column; gap: 0; }
+
+  /* ── Banks Tab ───────────────────────────────── */
+  .bank-card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 10px;
+  }
+  .bank-card .bank-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .bank-icon {
+    width: 40px; height: 40px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent), #a78bfa);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+  }
+  .bank-info { flex: 1; min-width: 0; }
+  .bank-name { font-size: 0.95rem; font-weight: 700; }
+  .bank-synced { font-size: 0.72rem; color: var(--muted); font-family: 'DM Mono', monospace; margin-top: 2px; }
+  .bank-actions { display: flex; gap: 8px; }
+  .btn-sync {
+    flex: 1;
+    padding: 10px;
+    border-radius: 10px;
+    background: rgba(124,106,247,0.12);
+    border: 1px solid rgba(124,106,247,0.3);
+    color: var(--accent);
+    font-family: 'Syne', sans-serif;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .btn-sync:hover { background: rgba(124,106,247,0.2); }
+  .btn-sync:disabled { opacity: 0.5; cursor: default; }
+  .btn-disconnect {
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(251,113,133,0.08);
+    border: 1px solid rgba(251,113,133,0.2);
+    color: var(--expense);
+    font-family: 'Syne', sans-serif;
+    font-size: 0.82rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .btn-disconnect:hover { background: rgba(251,113,133,0.18); }
+  .btn-connect {
+    width: 100%;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--bg2);
+    border: 1px dashed rgba(124,106,247,0.4);
+    color: var(--accent);
+    font-family: 'Syne', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    margin-top: 4px;
+  }
+  .btn-connect:hover { border-color: var(--accent); background: rgba(124,106,247,0.08); }
+  .sync-toast {
+    position: fixed;
+    bottom: calc(90px + var(--safe-bottom));
+    left: 50%; transform: translateX(-50%);
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 18px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text);
+    z-index: 500;
+    opacity: 0;
+    transition: opacity 0.2s;
+    white-space: nowrap;
+  }
+  .sync-toast.show { opacity: 1; }
+  .auth-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: radial-gradient(circle at 20% 10%, #1e2030, #0a0a0f 55%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .auth-gate.hidden { display: none; }
+  .auth-card {
+    width: 100%;
+    max-width: 380px;
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 18px;
+  }
+  .auth-card h2 { font-size: 1.1rem; margin-bottom: 6px; }
+  .auth-card p { color: var(--muted); font-size: 0.82rem; margin-bottom: 14px; }
+  .auth-card .btn-row { display: flex; gap: 8px; margin-top: 12px; }
+  .btn-muted {
+    width: 100%;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg3);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    padding: 11px 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .auth-error {
+    color: var(--expense);
+    font-size: 0.78rem;
+    min-height: 20px;
+    margin-top: 8px;
+  }
+  .logout-btn {
+    background: var(--bg3);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 0.72rem;
+    cursor: pointer;
+    font-family: 'Syne', sans-serif;
+    font-weight: 600;
+  }</style>
+</head>
+<body>
+
+<div class="auth-gate hidden" id="authGate">
+  <div class="auth-card">
+    <h2>Sign in to Follio</h2>
+    <p>Your data is now scoped to your account.</p>
+    <div class="form-group">
+      <label>Email</label>
+      <input type="email" id="authEmail" autocomplete="username" placeholder="you@example.com">
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="authPassword" autocomplete="current-password" placeholder="At least 8 characters">
+    </div>
+    <div class="btn-row">
+      <button class="btn-primary" onclick="authAction('login')">Log In</button>
+      <button class="btn-muted" onclick="authAction('register')">Create Account</button>
+    </div>
+    <div class="auth-error" id="authError"></div>
+  </div>
+</div>
+
+<div class="top-bar">
+  <h1>fin<span>.</span>track</h1>
+  <div class="month-nav">
+    <button onclick="changeMonth(-1)">‹</button>
+    <span class="month-label" id="monthLabel"></span>
+    <button class="logout-btn" onclick="logout()">Logout</button>
+    <button onclick="changeMonth(1)">›</button>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('overview')">Overview</button>
+  <button class="tab" onclick="switchTab('transactions')">Transactions</button>
+  <button class="tab" onclick="switchTab('recurring')">Recurring</button>
+  <button class="tab" onclick="switchTab('banks')">Banks</button>
+</div>
+
+<!-- Overview Tab -->
+<div id="page-overview" class="page active">
+  <div class="summary-grid">
+    <div class="summary-card income">
+      <div class="label">Income</div>
+      <div class="amount" id="totalIncome">$0</div>
+    </div>
+    <div class="summary-card expense">
+      <div class="label">Expenses</div>
+      <div class="amount" id="totalExpense">$0</div>
+    </div>
+    <div class="summary-card net">
+      <div class="label">Net Balance</div>
+      <div class="amount" id="totalNet">$0</div>
+    </div>
+  </div>
+
+  <div class="chart-container">
+    <h3>6-Month Trend</h3>
+    <canvas id="trendChart" height="120"></canvas>
+  </div>
+
+  <div class="section-header"><h2>Top Spending</h2></div>
+  <div id="catBars"></div>
+</div>
+
+<!-- Transactions Tab -->
+<div id="page-transactions" class="page">
+  <div id="txList" class="tx-list"></div>
+</div>
+
+<!-- Recurring Tab -->
+<div id="page-recurring" class="page">
+  <div class="section-header"><h2>Monthly Recurring</h2></div>
+  <div id="recurringIncome"></div>
+  <div class="section-header"><h2>Monthly Expenses</h2></div>
+  <div id="recurringExpense"></div>
+</div>
+
+<!-- Banks Tab -->
+<div id="page-banks" class="page">
+  <div class="section-header" style="margin-top:4px"><h2>Connected Accounts</h2></div>
+  <div id="bankList"></div>
+  <button class="btn-connect" onclick="connectBank()">+ Connect Bank Account</button>
+</div>
+
+<!-- Toast -->
+<div class="sync-toast" id="syncToast"></div>
+
+<!-- FAB -->
+<button class="fab" id="fab" onclick="openAddModal()">+</button>
+
+<!-- Add/Edit Modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+  <div class="modal" id="modal">
+    <div class="modal-handle"></div>
+    <h2 id="modalTitle">Add Transaction</h2>
+
+    <div class="form-group">
+      <div class="type-toggle">
+        <button class="type-btn active income" id="btnIncome" onclick="setType('income')">↑ Income</button>
+        <button class="type-btn expense" id="btnExpense" onclick="setType('expense')">↓ Expense</button>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Amount</label>
+      <div class="amount-input-wrap">
+        <input type="number" id="fAmount" placeholder="0.00" step="0.01" min="0" inputmode="decimal">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Category</label>
+      <select id="fCategory"></select>
+    </div>
+
+    <div class="form-group">
+      <label>Description</label>
+      <input type="text" id="fDesc" placeholder="Optional note">
+    </div>
+
+    <div class="form-group">
+      <label>Date</label>
+      <input type="date" id="fDate">
+    </div>
+
+    <div class="form-group">
+      <div class="toggle-row">
+        <span>Recurring</span>
+        <div class="toggle" id="recurringToggle" onclick="toggleRecurring()"></div>
+      </div>
+    </div>
+
+    <div class="form-group recurrence-opts" id="recurrenceOpts">
+      <label>Frequency</label>
+      <select id="fRecurrence">
+        <option value="weekly">Weekly</option>
+        <option value="monthly" selected>Monthly</option>
+        <option value="yearly">Yearly</option>
+      </select>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn-primary" onclick="saveTransaction()">Save</button>
+      <button class="btn-danger" id="btnDelete" style="display:none" onclick="deleteTransaction()">Delete</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────
+let currentDate = new Date();
+let currentMonth = currentDate.getMonth() + 1;
+let currentYear = currentDate.getFullYear();
+let categories = [];
+let editingId = null;
+let txType = 'expense';
+let isRecurring = false;
+let chartInstance = null;
+let allTransactions = [];
+let currentTab = 'overview';
+let authToken = localStorage.getItem('follio_token') || '';
+
+// ── Init ───────────────────────────────────────────────────
+async function api(url, options = {}) {
+  const headers = Object.assign({}, options.headers || {});
+  if (authToken) headers.Authorization = `Bearer ${authToken}`;
+  if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+
+  const response = await fetch(url, Object.assign({}, options, { headers }));
+  let payload = null;
+  try { payload = await response.json(); } catch (_) {}
+
+  if (!response.ok) {
+    if (response.status === 401) {
+      showAuthGate();
+      throw new Error('Please sign in');
+    }
+    throw new Error(payload?.error || `Request failed (${response.status})`);
+  }
+  return payload;
+}
+
+function showAuthGate(msg = '') {
+  document.getElementById('authGate').classList.remove('hidden');
+  document.getElementById('authError').textContent = msg;
+}
+
+function hideAuthGate() {
+  document.getElementById('authGate').classList.add('hidden');
+  document.getElementById('authError').textContent = '';
+}
+
+async function authAction(mode) {
+  const email = document.getElementById('authEmail').value.trim().toLowerCase();
+  const password = document.getElementById('authPassword').value;
+  if (!email || !password) {
+    document.getElementById('authError').textContent = 'Email and password are required.';
+    return;
+  }
+  try {
+    const response = await fetch(`/api/auth/${mode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data?.error || `${mode} failed`);
+    authToken = data.token;
+    localStorage.setItem('follio_token', authToken);
+    hideAuthGate();
+    await init();
+  } catch (e) {
+    document.getElementById('authError').textContent = e.message;
+  }
+}
+
+async function logout() {
+  try {
+    if (authToken) await api('/api/auth/logout', { method: 'POST' });
+  } catch (_) {}
+  authToken = '';
+  localStorage.removeItem('follio_token');
+  showAuthGate('Logged out');
+}
+
+async function init() {
+  if (!authToken) {
+    showAuthGate();
+    return;
+  }
+  await api('/api/auth/me');
+  hideAuthGate();
+  updateMonthLabel();
+  categories = await api('/api/categories');
+  await loadAll();
+}
+
+function updateMonthLabel() {
+  const d = new Date(currentYear, currentMonth - 1, 1);
+  document.getElementById('monthLabel').textContent =
+    d.toLocaleString('default', { month: 'short', year: '2-digit' });
+}
+
+function changeMonth(dir) {
+  currentMonth += dir;
+  if (currentMonth > 12) { currentMonth = 1; currentYear++; }
+  if (currentMonth < 1) { currentMonth = 12; currentYear--; }
+  updateMonthLabel();
+  loadAll();
+}
+
+async function loadAll() {
+  const [txData, summary] = await Promise.all([
+    api(`/api/transactions?month=${currentMonth}&year=${currentYear}`),
+    api(`/api/summary?month=${currentMonth}&year=${currentYear}`)
+  ]);
+  allTransactions = txData;
+  renderSummary(summary);
+  renderTransactions(allTransactions);
+  renderRecurring(summary.recurring);
+  renderTrend(summary.monthly);
+}
+
+// ── Summary ────────────────────────────────────────────────
+function fmt(n) {
+  return '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function renderSummary(summary) {
+  const income = summary.totals.find(t => t.type === 'income')?.total || 0;
+  const expense = summary.totals.find(t => t.type === 'expense')?.total || 0;
+  const net = income - expense;
+
+  document.getElementById('totalIncome').textContent = fmt(income);
+  document.getElementById('totalExpense').textContent = fmt(expense);
+  const netEl = document.getElementById('totalNet');
+  netEl.textContent = (net < 0 ? '-' : '+') + fmt(net);
+  netEl.style.color = net >= 0 ? 'var(--income)' : 'var(--expense)';
+
+  // Category bars
+  const expenses = summary.byCategory.filter(c => c.type === 'expense');
+  const maxAmt = expenses[0]?.total || 1;
+  const barsEl = document.getElementById('catBars');
+  if (expenses.length === 0) {
+    barsEl.innerHTML = '<div class="empty"><div class="empty-icon">📊</div><p>No expenses this month</p></div>';
+    return;
+  }
+  barsEl.innerHTML = expenses.slice(0, 6).map(c => {
+    const cat = categories.find(x => x.name === c.category);
+    const pct = (c.total / maxAmt * 100).toFixed(1);
+    return `
+      <div class="cat-row">
+        <div class="cat-header">
+          <span class="cat-name">${c.category}</span>
+          <span class="cat-amt">${fmt(c.total)}</span>
+        </div>
+        <div class="bar-bg">
+          <div class="bar-fill" style="width:${pct}%;background:${cat?.color || '#6366f1'}"></div>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+// ── Transactions ───────────────────────────────────────────
+function renderTransactions(txs) {
+  const el = document.getElementById('txList');
+  if (txs.length === 0) {
+    el.innerHTML = '<div class="empty"><div class="empty-icon">💸</div><p>No transactions this month.<br>Tap + to add one.</p></div>';
+    return;
+  }
+  el.innerHTML = txs.map(tx => {
+    const cat = categories.find(c => c.name === tx.category);
+    return `
+      <div class="tx-item" onclick="openEditModal(${tx.id})">
+        <div class="dot" style="background:${cat?.color || '#6366f1'}"></div>
+        <div class="tx-info">
+          <div class="tx-desc">${tx.description || tx.category}</div>
+          <div class="tx-meta">
+            <span>${tx.category}</span>
+            <span>${formatDate(tx.date)}</span>
+            ${tx.is_recurring ? '<span class="recurring-badge">↻</span>' : ''}
+          </div>
+        </div>
+        <div class="tx-amount ${tx.type}">${tx.type === 'income' ? '+' : '-'}${fmt(tx.amount)}</div>
+      </div>`;
+  }).join('');
+}
+
+function formatDate(d) {
+  const dt = new Date(d + 'T00:00:00');
+  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+// ── Recurring ──────────────────────────────────────────────
+function renderRecurring(recurring) {
+  const income = recurring.filter(r => r.type === 'income');
+  const expense = recurring.filter(r => r.type === 'expense');
+
+  const render = (arr) => arr.length === 0
+    ? '<div class="empty" style="padding:20px"><p>None set up</p></div>'
+    : arr.map(r => {
+        const cat = categories.find(c => c.name === r.category);
+        return `
+          <div class="recurring-card" onclick="openEditModal(${r.id})">
+            <div class="dot" style="background:${cat?.color || '#6366f1'}"></div>
+            <div class="rc-info">
+              <div class="rc-name">${r.description || r.category}</div>
+              <div class="rc-freq">${r.category} · ${r.recurrence || 'monthly'}</div>
+            </div>
+            <div class="tx-amount ${r.type}">${r.type === 'income' ? '+' : '-'}${fmt(r.amount)}</div>
+          </div>`;
+      }).join('');
+
+  document.getElementById('recurringIncome').innerHTML = render(income);
+  document.getElementById('recurringExpense').innerHTML = render(expense);
+}
+
+// ── Trend Chart ────────────────────────────────────────────
+function renderTrend(monthly) {
+  const canvas = document.getElementById('trendChart');
+  const ctx = canvas.getContext('2d');
+
+  // Get last 6 months
+  const now = new Date();
+  const months = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    months.push({ key, label: d.toLocaleString('default', { month: 'short' }) });
+  }
+
+  const incomeData = months.map(m => monthly.find(x => x.month === m.key && x.type === 'income')?.total || 0);
+  const expenseData = months.map(m => monthly.find(x => x.month === m.key && x.type === 'expense')?.total || 0);
+  const labels = months.map(m => m.label);
+
+  const W = canvas.offsetWidth || 300;
+  const H = 120;
+  canvas.width = W * window.devicePixelRatio;
+  canvas.height = H * window.devicePixelRatio;
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+
+  ctx.clearRect(0, 0, W, H);
+
+  const maxVal = Math.max(...incomeData, ...expenseData, 1);
+  const pad = { top: 10, right: 10, bottom: 24, left: 10 };
+  const chartW = W - pad.left - pad.right;
+  const chartH = H - pad.top - pad.bottom;
+
+  const xStep = chartW / (months.length - 1);
+
+  const drawLine = (data, color) => {
+    ctx.beginPath();
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    data.forEach((v, i) => {
+      const x = pad.left + i * xStep;
+      const y = pad.top + chartH - (v / maxVal * chartH);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+
+    // dots
+    data.forEach((v, i) => {
+      const x = pad.left + i * xStep;
+      const y = pad.top + chartH - (v / maxVal * chartH);
+      ctx.beginPath();
+      ctx.arc(x, y, 3, 0, Math.PI*2);
+      ctx.fillStyle = color;
+      ctx.fill();
+    });
+  };
+
+  drawLine(incomeData, '#4ade80');
+  drawLine(expenseData, '#fb7185');
+
+  // labels
+  ctx.fillStyle = '#6b6b80';
+  ctx.font = '10px DM Mono, monospace';
+  ctx.textAlign = 'center';
+  labels.forEach((l, i) => {
+    ctx.fillText(l, pad.left + i * xStep, H - 6);
+  });
+}
+
+// ── Tabs ───────────────────────────────────────────────────
+function switchTab(tab) {
+  currentTab = tab;
+  const tabNames = ['overview', 'transactions', 'recurring', 'banks'];
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', tabNames[i] === tab);
+  });
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.getElementById(`page-${tab}`).classList.add('active');
+  // Hide FAB on banks tab
+  document.getElementById('fab').style.display = tab === 'banks' ? 'none' : 'flex';
+  if (tab === 'banks') loadBanks();
+}
+
+// ── Modal ──────────────────────────────────────────────────
+function openAddModal() {
+  editingId = null;
+  document.getElementById('modalTitle').textContent = 'Add Transaction';
+  document.getElementById('btnDelete').style.display = 'none';
+  setType('expense');
+  document.getElementById('fAmount').value = '';
+  document.getElementById('fDesc').value = '';
+  document.getElementById('fDate').value = new Date().toISOString().split('T')[0];
+  isRecurring = false;
+  document.getElementById('recurringToggle').classList.remove('on');
+  document.getElementById('recurrenceOpts').classList.remove('show');
+  populateCategorySelect('expense');
+  openModal();
+}
+
+function openEditModal(id) {
+  const tx = allTransactions.find(t => t.id === id);
+  if (!tx) return;
+  editingId = id;
+  document.getElementById('modalTitle').textContent = 'Edit Transaction';
+  document.getElementById('btnDelete').style.display = 'block';
+  setType(tx.type);
+  document.getElementById('fAmount').value = tx.amount;
+  document.getElementById('fDesc').value = tx.description || '';
+  document.getElementById('fDate').value = tx.date;
+  isRecurring = !!tx.is_recurring;
+  document.getElementById('recurringToggle').classList.toggle('on', isRecurring);
+  document.getElementById('recurrenceOpts').classList.toggle('show', isRecurring);
+  if (tx.recurrence) document.getElementById('fRecurrence').value = tx.recurrence;
+  populateCategorySelect(tx.type, tx.category);
+  openModal();
+}
+
+function openModal() {
+  document.getElementById('modalOverlay').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeModal(e) {
+  if (e && e.target !== document.getElementById('modalOverlay')) return;
+  document.getElementById('modalOverlay').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function setType(type) {
+  txType = type;
+  document.getElementById('btnIncome').classList.toggle('active', type === 'income');
+  document.getElementById('btnExpense').classList.toggle('active', type === 'expense');
+  populateCategorySelect(type, document.getElementById('fCategory').value);
+}
+
+function populateCategorySelect(type, selected) {
+  const cats = categories.filter(c => c.type === type);
+  const sel = document.getElementById('fCategory');
+  sel.innerHTML = cats.map(c => `<option value="${c.name}" ${c.name === selected ? 'selected' : ''}>${c.name}</option>`).join('');
+}
+
+function toggleRecurring() {
+  isRecurring = !isRecurring;
+  document.getElementById('recurringToggle').classList.toggle('on', isRecurring);
+  document.getElementById('recurrenceOpts').classList.toggle('show', isRecurring);
+}
+
+async function saveTransaction() {
+  const amount = parseFloat(document.getElementById('fAmount').value);
+  const category = document.getElementById('fCategory').value;
+  const date = document.getElementById('fDate').value;
+  if (!amount || !category || !date) return alert('Please fill in amount, category, and date.');
+
+  const body = {
+    type: txType,
+    amount,
+    category,
+    description: document.getElementById('fDesc').value,
+    date,
+    is_recurring: isRecurring,
+    recurrence: isRecurring ? document.getElementById('fRecurrence').value : null
+  };
+
+  if (editingId) {
+    await api(`/api/transactions/${editingId}`, { method: 'PUT', body: JSON.stringify(body) });
+  } else {
+    await api('/api/transactions', { method: 'POST', body: JSON.stringify(body) });
+  }
+
+  document.getElementById('modalOverlay').classList.remove('open');
+  document.body.style.overflow = '';
+  loadAll();
+}
+
+async function deleteTransaction() {
+  if (!confirm('Delete this transaction?')) return;
+  await api(`/api/transactions/${editingId}`, { method: 'DELETE' });
+  document.getElementById('modalOverlay').classList.remove('open');
+  document.body.style.overflow = '';
+  loadAll();
+}
+
+// ── Banks / Plaid ───────────────────────────────────────────
+function showToast(msg, duration = 2800) {
+  const el = document.getElementById('syncToast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), duration);
+}
+
+async function loadBanks() {
+  const banks = await api('/api/plaid/accounts');
+  const el = document.getElementById('bankList');
+  if (banks.length === 0) {
+    el.innerHTML = '<div class="empty" style="padding:32px 20px"><div class="empty-icon">🏦</div><p>No bank accounts connected yet.<br>Tap below to link one.</p></div>';
+    return;
+  }
+  el.innerHTML = banks.map(b => {
+    const synced = b.last_synced
+      ? new Date(b.last_synced + 'Z').toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+      : 'Never synced';
+    return `
+      <div class="bank-card" id="bank-${b.item_id}">
+        <div class="bank-header">
+          <div class="bank-icon">🏦</div>
+          <div class="bank-info">
+            <div class="bank-name">${b.institution_name}</div>
+            <div class="bank-synced">Last synced: ${synced}</div>
+          </div>
+        </div>
+        <div class="bank-actions">
+          <button class="btn-sync" id="sync-btn-${b.item_id}" onclick="syncBank('${b.item_id}')">↻ Sync</button>
+          <button class="btn-disconnect" onclick="disconnectBank('${b.item_id}', '${b.institution_name}')">Disconnect</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+async function connectBank() {
+  try {
+    const { link_token } = await api('/api/plaid/create-link-token', { method: 'POST' });
+    const handler = Plaid.create({
+      token: link_token,
+      onSuccess: async (public_token, metadata) => {
+        const institution_name = metadata.institution?.name || 'Unknown Bank';
+        await api('/api/plaid/exchange-token', {
+          method: 'POST',
+          body: JSON.stringify({ public_token, institution_name }),
+        });
+        showToast(`✓ ${institution_name} connected`);
+        // Auto-sync immediately after connecting
+        const accounts = await api('/api/plaid/accounts');
+        const newest = accounts[0];
+        if (newest) await doSync(newest.item_id);
+        loadBanks();
+        loadAll();
+      },
+      onExit: (err) => {
+        if (err) console.error('Plaid Link exit error:', err);
+      },
+    });
+    handler.open();
+  } catch (e) {
+    alert('Failed to open Plaid Link: ' + e.message);
+  }
+}
+
+async function doSync(item_id) {
+  const res = await api('/api/plaid/sync', {
+    method: 'POST',
+    body: JSON.stringify({ item_id }),
+  });
+  return res;
+}
+
+async function syncBank(item_id) {
+  const btn = document.getElementById(`sync-btn-${item_id}`);
+  btn.disabled = true;
+  btn.textContent = 'Syncing…';
+  try {
+    const res = await doSync(item_id);
+    showToast(res.added > 0 ? `✓ ${res.added} new transaction${res.added !== 1 ? 's' : ''} imported` : '✓ Already up to date');
+    loadBanks();
+    if (currentTab !== 'banks') loadAll();
+    else loadAll();
+  } catch (e) {
+    showToast('Sync failed — check console');
+  }
+}
+
+async function disconnectBank(item_id, name) {
+  if (!confirm(`Disconnect ${name}? This won't delete imported transactions.`)) return;
+  await api(`/api/plaid/disconnect/${item_id}`, { method: 'DELETE' });
+  showToast(`${name} disconnected`);
+  loadBanks();
+}
+
+init();
+</script>
+</body>
+</html>
+
+
+
+
